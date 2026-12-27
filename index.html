@@ -89,7 +89,7 @@
 <div id="rqBanner" class="rq-banner" hidden>(準備中)受付の送り先がまだ設定されていません。</div>
 <form id="sendForm" autocomplete="off">
 <h2 class="grp"><i>1</i>壊れたセーブデータ</h2>
-<div class="rq-field"><label class="rq-file" for="sFile" id="sFileBox"><input type="file" id="sFile"><span class="ic" aria-hidden="true"><svg class="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="rq-file-text"><b class="rq-file-title" id="sFileTitle">main を選ぶ</b><span class="rq-file-name" id="sFileName">選ばれていません</span></span><span class="chg" aria-hidden="true">変更</span></label><small>Checkpoint や JKSM で取り出した <code>main</code> を選んでください(X・Y と ORAS のみ)。<span class="when-mouse">ここへドラッグ＆ドロップでも選べます。</span></small></div>
+<div class="rq-field"><label class="rq-file" for="sFile" id="sFileBox"><input type="file" id="sFile"><span class="ic" aria-hidden="true"><svg class="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="rq-file-text"><b class="rq-file-title" id="sFileTitle">main を選ぶ</b><span class="rq-file-name" id="sFileName">選ばれていません</span></span><span class="chg" aria-hidden="true">変更</span></label><small>Checkpoint や JKSM で取り出した <code>main</code> を選んでください(X・Y と ORAS のみ)。壊れて大きさが変わったセーブも送れます。<span class="when-mouse">ここへドラッグ＆ドロップでも選べます。</span></small></div>
 <div class="rq-field" id="sFile2Field" hidden><label class="rq-file-label">救出したデータ</label><label class="rq-file" for="sFile2" id="sFile2Box"><input type="file" id="sFile2"><span class="ic" aria-hidden="true"><svg class="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="rq-file-text"><b class="rq-file-title" id="sFile2Title">ファイルを選ぶ</b><span class="rq-file-name" id="sFile2Name">選ばれていません</span></span><span class="chg" aria-hidden="true">変更</span></label><small>NER Pokémon Recovery で作ったデータです。修復の手がかりにします。</small></div>
 
 <h2 class="grp next"><i>2</i>結果を受け取るときに使うもの</h2>
@@ -144,6 +144,8 @@
 // 送り先(管理者の Google Apps Script。受け取り側は repair_receiver.gs)。動作確認のときは ?api=... で差し替えられる
 const REPAIR_URL=new URLSearchParams(location.search).get('api')||'https://script.google.com/macros/s/AKfycbxyWW7ZkpI4j4LFpXBJiaz12e8AXJ1-Tiw7et2USBrIWjcIDPG1sakdeyQJwoPAtauKEA/exec';
 const SIZES={415232:'X・Y',483328:'オメガルビー・アルファサファイア'};
+const MIN_SIZE=0x1000,MAX_SIZE=0x200000;   // v4: 大きさが違うファイルも、この範囲なら確かめてから送れる(受け取り側 repair_receiver.gs と同じ値)
+let oddSizeOk=null;   // v4: 「このまま送る」を押したファイル
 const $=id=>document.getElementById(id);
 if(!REPAIR_URL)$('rqBanner').hidden=false;
 document.querySelectorAll('.rq-tab').forEach(t=>t.addEventListener('click',()=>showTab(t.dataset.tab)));
@@ -230,7 +232,14 @@ $('sendForm').addEventListener('submit',async e=>{
   const name=$('sName').value.trim(),pass=$('sPass').value,file=brokenFile;
   if(pass!==$('sPass2').value)return showMsg($('sMsg'),'パスワード(確認)が一致しません。','err');
   if(!file)return showMsg($('sMsg'),'セーブデータを選んでください。','err');
-  if(!SIZES[file.size])return showMsg($('sMsg'),`このファイルは X・Y または ORAS の main ではないようです(${file.size.toLocaleString()} バイト)。Checkpoint などで取り出した <code>main</code> を選んでください。`,'err');
+  // v4: 大きさが X・Y / ORAS の main と違っても、壊れて大きさが変わったセーブのことがあるので、確かめてから送れるようにする
+  if(file.size<MIN_SIZE||file.size>MAX_SIZE)return showMsg($('sMsg'),`このファイルはセーブデータとして小さすぎるか大きすぎます(${file.size.toLocaleString()} バイト)。Checkpoint などで取り出した <code>main</code> を選んでください。`,'err');
+  if(!SIZES[file.size]&&oddSizeOk!==file){
+    showMsg($('sMsg'),`このファイルは X・Y / ORAS の main の大きさではありません(${file.size.toLocaleString()} バイト)。ふつうは Checkpoint などで取り出した <code>main</code> を選びます。<br>壊れて大きさが変わったセーブなら、このまま送れます。<br><button type="button" class="button" id="sOddOk" style="margin-top:8px">このまま送る</button>`,'err');
+    $('sMsg').scrollIntoView({block:'center',behavior:'smooth'});   // 下に固定したボタンに隠れないように
+    $('sOddOk').addEventListener('click',()=>{oddSizeOk=file;$('sendForm').requestSubmit()});
+    return;
+  }
   const btn=$('sButton');btn.disabled=true;btn.textContent='送信中…';showMsg($('sMsg'),'');
   try{
     const data=toBase64(new Uint8Array(await file.arrayBuffer()));
