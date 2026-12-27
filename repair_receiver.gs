@@ -18,6 +18,7 @@
 
 const ROOT_NAME = 'NER 修復依頼';
 const ALLOWED_SIZES = { 0x65600: 'XY', 0x76000: 'ORAS' };   // X・Y と ORAS の main
+const MIN_SIZE = 0x1000, MAX_SIZE = 0x200000;   // v4: これ以外の大きさも、この範囲なら受け付ける(ページの index.html と同じ値)
 const MAX_PER_HOUR = 20;          // 1 時間に受け付ける依頼の数(いたずら対策)
 const MAX_TRIES_PER_HOUR = 10;    // 1 人あたり 1 時間にパスワードを間違えられる回数
 const NOTIFY_EMAIL = true;        // 新しい依頼をメールで知らせる
@@ -47,8 +48,9 @@ function submit(req) {
   if (name.length < 1 || name.length > 30) return { ok: false, error: 'ユーザー名は 1〜30 文字で入力してください。' };
   if (pass.length < 4 || pass.length > 64) return { ok: false, error: 'パスワードは 4〜64 文字で入力してください。' };
   const bytes = Utilities.base64Decode(req.data || '');
-  const game = ALLOWED_SIZES[bytes.length];
-  if (!game) return { ok: false, error: 'X・Y または オメガルビー・アルファサファイアの main(セーブデータ)を選んでください。' };
+  // v4: 大きさが X・Y / ORAS の main と違うもの(壊れて大きさが変わったセーブ)も受け付け、ゲームは「不明」にする
+  if (bytes.length < MIN_SIZE || bytes.length > MAX_SIZE) return { ok: false, error: 'セーブデータとして小さすぎるか大きすぎます。Checkpoint などで取り出した main を選んでください。' };
+  const game = ALLOWED_SIZES[bytes.length] || ('unknown-' + bytes.length);
   // NER Pokémon Recovery で救出したデータ(任意)。名前を「main」にすると修復完了と見なされるので、recovery_ を付けて保存する
   const bytes2 = req.data2 ? Utilities.base64Decode(req.data2) : null;
   if (bytes2 && bytes2.length > 0x200000) return { ok: false, error: '救出したデータが大きすぎます。' };
